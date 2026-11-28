@@ -21,6 +21,15 @@
 | `coin_filter` | true | само профитабилни коини (3д) + cooldown 12ч |
 | `daily_state_dir` | /root/daily_bot/state | од каде ги чита скоровите на коините |
 
+## Две скрипти
+
+| скрипта | што прави |
+|---|---|
+| `bot_trader.py` | **сам ги чита сигналите** од Telegram (QR најава) и тргува на Bybit |
+| `signal_reader.py` | само чита сигнали → `signals.txt` / `signals.jsonl` (без клучеви). Види [README_SIGNAL_READER.md](README_SIGNAL_READER.md) |
+
+Трејдерот може и да чита од фајл (feed режим): `python3 bot_trader.py --config config.json --feed signals.jsonl`
+
 ## Инсталација
 
 ```bash
