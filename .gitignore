@@ -1,0 +1,7 @@
+config.json
+*.session
+*.session-journal
+login_qr.png
+state*.json
+logs/
+__pycache__/

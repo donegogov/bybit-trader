@@ -1,0 +1,32 @@
+{
+  "channel": "-1003722469436",
+  "exchange": "bybit",
+  "mode": "paper",
+  "bots": [
+    14,
+    13
+  ],
+  "leverage": 30,
+  "max_positions": 2,
+  "position_alloc_pct": 45,
+  "buffer_pct": 10,
+  "sl_pct_override": 0.013,
+  "trail_trigger_pct": 0.02,
+  "trail_dist_pct": 0.004,
+  "one_per_coin": false,
+  "start_capital": 0,
+  "state_path": "state-bybit-live.json",
+  "bybit_api_key": "PASTE_YOUR_BYBIT_API_KEY",
+  "bybit_api_secret": "PASTE_YOUR_BYBIT_API_SECRET",
+  "notional_per_position": 0,
+  "max_consecutive_losses": 2,
+  "cooldown_hours": 24,
+  "coin_filter": true,
+  "coin_filter_days": 3,
+  "coin_cooldown_hours": 12,
+  "daily_state_dir": "/root/daily_bot/state",
+  "filter_versions": [
+    "ai2",
+    "veto2"
+  ]
+}
