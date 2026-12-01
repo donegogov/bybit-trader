@@ -20,6 +20,9 @@
 | `cooldown_hours` | 24 | cooldown трае 24ч |
 | `coin_filter` | true | само профитабилни коини (3д) + cooldown 12ч |
 | `daily_state_dir` | /root/daily_bot/state | од каде ги чита скоровите на коините |
+| `btc_regime_filter` | true | тргувај само кога BTC е во DOWN режим |
+| `btc_regime_max_ch3` | -1.0 | BTC 3-дневна промена мора да е под ова (%) |
+| `bots` | [15, 14, 13] | dayTrendProAI (15, приоритет) → ai2 (14) → veto2 (13) |
 
 ## Две скрипти
 
@@ -37,6 +40,14 @@ pip3 install -r requirements.txt
 python3 bot_trader.py --login        # еднаш: QR најава со твојот Telegram
 python3 bot_trader.py --config config.json
 ```
+
+## Заштити
+
+- **BTC режим**: не отвора позиции ако BTC 3-дневната промена е над прагот
+- **Филтер на коини**: само коини со позитивен 3-дневен PnL + без скорешна загуба (12ч)
+- **2 загуби по ред** → cooldown 24ч
+- **Синхронизација со берза**: позиции затворени од SL/TP се бришат локално
+- **Trailing** по +2%, SL 1,3% со нарачката
 
 ## Безбедност
 

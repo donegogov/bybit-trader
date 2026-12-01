@@ -110,6 +110,7 @@ BOT_CATALOG = [
     {"id": 12, "bot": "daily", "version": "rules2", "name": "Daily·rules2", "desc": "v2 дипови + rally shorts"},
     {"id": 13, "bot": "daily", "version": "veto2",  "name": "Daily·veto2",  "desc": "v2 правила + AI вето"},
     {"id": 14, "bot": "daily", "version": "ai2",    "name": "Daily·ai2",    "desc": "v2 AI со shorts"},
+    {"id": 15, "bot": "swing", "version": "dayTrendProAI", "name": "dayTrendProAI", "desc": "AI дневни/неделни трендови (приоритет)"},
 ]
 
 def catalog_entry(bot, version):
@@ -909,6 +910,25 @@ class Trader:
                 return
             self.close(sig, entry)
 
+    def btc_regime_ok(self):
+        """Тргувај само кога BTC е во јасен DOWN: 3-дневна промена под прагот."""
+        if not self.cfg.get("btc_regime_filter", False):
+            return True
+        try:
+            r = requests.get("https://fapi.binance.com/fapi/v1/klines",
+                             params={"symbol": "BTCUSDT", "interval": "1d", "limit": 6}, timeout=10)
+            c = [float(x[4]) for x in r.json()]
+            ch3 = (c[-1] / c[-4] - 1) * 100
+            lim = float(self.cfg.get("btc_regime_max_ch3", -1.0))
+            if ch3 >= lim:
+                print(f"  ⛔ BTC 3д {ch3:+.2f}% — не е DOWN режим (треба < {lim:.1f}%) — не отворам")
+                return False
+            print(f"  ✅ BTC 3д {ch3:+.2f}% < {lim:.1f}% — DOWN режим, дозволено")
+            return True
+        except Exception as e:
+            print(f"  ⚠️ BTC режим: {e} — дозволувам")
+            return True
+
     def coin_filter(self, symbol):
         """Филтер како бриџот: само коини со позитивен 3-дневен PnL и без скорешна
         загуба (cooldown). Се чита директно од state-овите на daily ботовите.
@@ -946,6 +966,38 @@ class Trader:
             print(f"  ⛔ {symbol}: cooldown — последна трговија {last[0]:+.2f} пред {(time.time()-last[1])/3600:.1f}ч")
             return False
         return True
+
+    def reconcile(self):
+        """Синхронизација: ако позиција во state не постои на берзата (затворена од SL/TP),
+        затвори ја локално и запиши го PnL — инаку „фантомите" блокираат нови трговии."""
+        if self.cfg.get("mode") != "live" or not self.positions:
+            return
+        try:
+            real = self.ex.open_positions()
+        except Exception:
+            return
+        changed = False
+        for key in list(self.positions.keys()):
+            p = self.positions[key]
+            sym = p.get("symbol") or key.split("/")[-1]
+            if sym in real:
+                continue
+            try:
+                px = self.ex.price(sym) or p["entry"]
+            except Exception:
+                px = p["entry"]
+            pnl = (px - p["entry"]) * p["qty"] if p["side"] == "LONG" else (p["entry"] - px) * p["qty"]
+            self.cash += pnl
+            self.realized += pnl
+            self.history.append({"t": datetime.now(timezone.utc).isoformat(), "symbol": sym,
+                                 "bot": p.get("bot") or "?", "version": p.get("bot") or "?",
+                                 "side": p["side"], "qty": p["qty"], "entry": p["entry"],
+                                 "exit": px, "pnl": pnl, "reason": "exchange (SL/TP)", "lev": p.get("lev", 1)})
+            print(f"  🔄 {sym}: не постои на берзата (SL/TP) → затворена локално, PnL {pnl:+.2f}")
+            del self.positions[key]
+            changed = True
+        if changed:
+            self._save()
 
     def check_trailing(self):
         """Trailing stop: кога цената ќе стигне +trail_trigger_pct од влезот, стопот
@@ -1017,6 +1069,9 @@ class Trader:
     def open(self, sig, entry=None):
         symbol = sig["symbol"]
         key = f"{entry['bot']}/{entry['version']}/{symbol}" if entry else symbol
+        # ── BTC режим (само во DOWN) ──
+        if not self.btc_regime_ok():
+            return
         # ── филтер на коини (како бриџот) ──
         if not self.coin_filter(symbol):
             return
@@ -1336,15 +1391,22 @@ async def run_trader(cfg):
     while True:
         try:
             # тајмаут: ако повикот „виси", го прекинуваме и ја обновуваме сесијата
+            try:
+                trader.reconcile()
+            except Exception as e:
+                print(f"  ⚠️ reconcile: {e}")
             msgs = await asyncio.wait_for(client.get_messages(entity, limit=15), timeout=25)
             new = sorted([m for m in msgs if m.id > last_id], key=lambda m: m.id)
             if new:
                 last_id = max(m.id for m in new)
-                for m in new:
-                    sig = parse_signal(m.message or "")
-                    if sig:
-                        trader.on_signal(sig)
-                        trader.show_status()
+                sigs = [parse_signal(m.message or "") for m in new]
+                sigs = [x for x in sigs if x]
+                # приоритет: swing/dayTrendProAI → daily/ai2 → daily/veto2
+                prio = {"swing": 0, "daily": 1}
+                sigs.sort(key=lambda x: prio.get(x.get("bot"), 9))
+                for sig in sigs:
+                    trader.on_signal(sig)
+                    trader.show_status()
             try:
                 trader.check_trailing()
             except Exception as e:

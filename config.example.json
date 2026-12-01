@@ -3,6 +3,7 @@
   "exchange": "bybit",
   "mode": "paper",
   "bots": [
+    15,
     14,
     13
   ],
@@ -28,5 +29,7 @@
   "filter_versions": [
     "ai2",
     "veto2"
-  ]
+  ],
+  "btc_regime_filter": true,
+  "btc_regime_max_ch3": -1.0
 }
