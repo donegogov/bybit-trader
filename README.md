@@ -54,3 +54,47 @@ python3 bot_trader.py --config config.json
 - Bybit клуч: **само Read + Trade**, БЕЗ Withdraw, со IP ограничување.
 - Не го споделувај config.json (содржи клучеви).
 - Изолиран маржин се поставува автоматски каде што е дозволено (unified акаунти го одбиваат — нормално).
+
+## bybit_iq_bridge.py — IQ-сигнали → Bybit
+
+Втора компонента: го зема истиот код како SN89 subnet бриџот, но **наместо да поднесува на subnet,
+отвора позиција на Bybit**.
+
+| што прави | вредност |
+|---|---|
+| чита сигнали | `trades.txt` (го пишува `signal_logger.py`) |
+| дозволени ботови | `daily/ai2`, `daily/veto2`, `swing/dayTrendProAI` (приоритет) |
+| дневна квота | **3** сигнали/ден |
+| минимум интервал | **60 мин** |
+| коин-филтер | позитивен **3-дневен PnL** + без скорешен губиток (12ч cooldown) |
+| swing (dayTrendProAI) | **без филтри** |
+| големина | **45%** од баланс по позиција |
+| макс позиции | **2** |
+| левериџ | **30x** |
+| SL | **1,3%** (со нарачката) |
+| **TRAILING** | по **+2%** профит → SL се подига **0,4% под врвот**; на пад 0,4% од врвот → затвора |
+
+### Поставување
+
+```bash
+pip3 install -r requirements.txt
+python3 signal_logger.py --login          # еднаш: QR најава (Telegram)
+python3 signal_logger.py trades.txt       # читач (во терминал 1)
+BYBIT_KEY=... BYBIT_SECRET=... python3 bybit_iq_bridge.py   # бриџ (во терминал 2)
+```
+
+или со pm2 (ecosystem):
+
+```json
+{"apps":[
+  {"name":"bybit-logger","script":"signal_logger.py","args":"trades.txt","interpreter":"python3"},
+  {"name":"bybit-iq-bridge","script":"bybit_iq_bridge.py","interpreter":"python3",
+   "env":{"BYBIT_KEY":"...","BYBIT_SECRET":"..."}}
+]}
+```
+
+### Ризик
+
+- Истите филтри како subnet-бриџот + trailing + 45% по позиција на 30x = **голема изложеност**.
+- Започни со `--dry-run` за да видиш одлуките без нарачки.
+- Клучот нека е **само Read + Trade**, со IP ограничување, без Withdraw.

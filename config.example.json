@@ -1,11 +1,9 @@
 {
   "channel": "-1003722469436",
   "exchange": "bybit",
-  "mode": "paper",
+  "mode": "live",
   "bots": [
-    15,
-    14,
-    13
+    15
   ],
   "leverage": 30,
   "max_positions": 2,
@@ -30,6 +28,6 @@
     "ai2",
     "veto2"
   ],
-  "btc_regime_filter": true,
-  "btc_regime_max_ch3": -1.0
+  "btc_regime_filter": false,
+  "btc_regime_max_ch3": -2.0
 }

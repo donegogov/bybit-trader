@@ -829,7 +829,15 @@ class Trader:
         print("=" * 64)
 
     def equity(self):
-        """start + realized + unrealized (paper). Unrealized needs live prices."""
+        """LIVE: вистинскиот баланс од берзата (не start+realized — тоа двојно брои).
+        PAPER: start + realized + unrealized."""
+        if self.cfg.get("mode") == "live":
+            try:
+                b = self.ex.balance()
+                if b is not None:
+                    return float(b), 0.0
+            except Exception:
+                pass
         unreal = 0.0
         for sym, p in self.positions.items():
             px = None
@@ -849,6 +857,12 @@ class Trader:
         t = datetime.now().strftime("%H:%M:%S")
         eq, unreal = self.equity()
         margin_used = sum(p.get("notional", p["qty"] * p["entry"]) / p.get("lev", 1) for p in self.positions.values())
+        if self.cfg.get("mode") == "live":
+            try:
+                real = self.ex.open_positions()
+                margin_used = sum(float(v.get("size") or 0) * float(v.get("mark") or v.get("entry") or 0) / int(self.cfg["leverage"]) for v in real.values())
+            except Exception:
+                pass
         print(f"\n  [{t}] ── СТАТУС ──  equity {eq:,.2f} €  (realized {self.realized:+,.2f}, unreal {unreal:+,.2f})")
         print(f"     маржа искористена: {margin_used:,.2f} € / кеш {self.cash:,.2f} € · отворени {len(self.positions)} · историја {len(self.history)}")
         # резултати ПО БОТ
@@ -1069,12 +1083,17 @@ class Trader:
     def open(self, sig, entry=None):
         symbol = sig["symbol"]
         key = f"{entry['bot']}/{entry['version']}/{symbol}" if entry else symbol
-        # ── BTC режим (само во DOWN) ──
-        if not self.btc_regime_ok():
-            return
-        # ── филтер на коини (како бриџот) ──
-        if not self.coin_filter(symbol):
-            return
+        # dayTrendProAI (swing): БЕЗ филтри — само неговата AI одлука (сигурност >50% е во сигналот)
+        swing = str(sig.get("bot", "")).lower() == "swing"
+        if swing:
+            print(f"  🕳 dayTrendProAI — без филтри (BTC режим/коин) · сигурност {sig.get('confidence', '?')}")
+        else:
+            # ── BTC режим (само во DOWN) ──
+            if not self.btc_regime_ok():
+                return
+            # ── филтер на коини (како бриџот) ──
+            if not self.coin_filter(symbol):
+                return
         # ── заштити ──
         now_ts = time.time()
         if now_ts < getattr(self, "cooldown_until", 0):
@@ -1101,8 +1120,14 @@ class Trader:
         if self.cfg.get("one_per_coin") and any(k.split("/", 2)[-1] == symbol for k in self.positions):
             print(f"  [скок] {symbol} — веќе има отворена позиција (една по коин)")
             return
-        if len(self.positions) >= self.cfg["max_positions"]:
-            print(f"  [лимит] макс {self.cfg['max_positions']} позиции")
+        n_open = len(self.positions)
+        if self.cfg["mode"] == "live":
+            try:
+                n_open = len(self.ex.open_positions())
+            except Exception:
+                pass
+        if n_open >= self.cfg["max_positions"]:
+            print(f"  [лимит] макс {self.cfg['max_positions']} позиции (отворени {n_open})")
             return
         price = float(sig["price"]); sl_pct = float(sig["sl_pct"]); tp_pct = float(sig["tp_pct"])
         if sl_pct > 1: sl_pct /= 100.0
@@ -1122,17 +1147,29 @@ class Trader:
         notional_target = float(self.cfg.get("notional_per_position", 0) or 0)
         alloc = float(self.cfg.get("position_alloc_pct", 0) or 0)
         if alloc > 0:
-            # Банкрот-менаџмент: позиција = alloc% од моменталниот баланс (макс 2),
-            # но не повеќе од достапното после buffer% луфта.
-            eq, _ = self.equity()
-            margin_used = sum(p.get("notional", p["qty"] * p["entry"]) / p.get("lev", 1)
-                              for p in self.positions.values())
+            # БАНКРОТ-МЕНАЏМЕНТ: СÈ директно од БЕРЗАТА (не локален state)
+            eq = 0.0
+            margin_used = 0.0
+            if self.cfg["mode"] == "live":
+                try:
+                    bal = self.ex.balance()
+                    eq = float(bal) if bal is not None else 0.0
+                    real_pos = self.ex.open_positions()
+                    for sym2, p2 in real_pos.items():
+                        notional2 = float(p2.get("size") or 0) * float(p2.get("mark") or p2.get("entry") or 0)
+                        margin_used += notional2 / lev
+                except Exception as e:
+                    print(f"  ⚠️ берза: {e}")
+            if eq <= 0:
+                eq, _ = self.equity()
+                margin_used = sum(p.get("notional", p["qty"] * p["entry"]) / p.get("lev", 1)
+                                  for p in self.positions.values())
             buffer = float(self.cfg.get("buffer_pct", 0) or 0) / 100.0
             margin_target = eq * alloc / 100.0
             margin_avail = max(0.0, eq * (1 - buffer) - margin_used)
             margin = min(margin_target, margin_avail)
             if margin <= 0:
-                print(f"  ⛔ {symbol}: нема слободна маржа (45% по позиција × максимум 2)")
+                print(f"  ⛔ {symbol}: нема слободна маржа (eq {eq:.2f} €, зафатено {margin_used:.2f} €)")
                 return
             notional_target = margin * lev
         if notional_target > 0:
