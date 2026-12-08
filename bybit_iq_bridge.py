@@ -58,9 +58,9 @@ from pathlib import Path
 # ── КОНФИГУРАЦИЈА (смени според својот setup) ────────────────────────────────
 REPO_DIR    = os.path.expanduser("~/sn89/InfiniteQuant-Subnet")   # клониран repo
 VENV_PY     = os.path.expanduser("~/sn89/iqvenv/bin/python")      # python3.10 во venv
-TRADES_FILE = os.path.expanduser("~/sn89/trades.txt")             # од signal_logger.py
-STATE_FILE  = os.path.expanduser("~/.sn89/bridge_state.json")
-LOG_FILE    = os.path.expanduser("~/.sn89/bridge.log")
+TRADES_FILE = os.path.expanduser("/root/iq-bybit/trades.txt")             # од signal_logger.py
+STATE_FILE  = os.path.expanduser("/root/iq-bybit/state.json")
+LOG_FILE    = os.path.expanduser("/root/iq-bybit/bridge.log")
 WALLET_NAME = "mywallet"
 WALLET_HOTKEY = "miner"
 POLL_SEC    = 15
